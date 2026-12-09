@@ -637,13 +637,16 @@ class SimplefinItem::Importer
       # zero accounts, we must not let repair_stale_linkages act on stale IDs from before.
       simplefin_item.upstream_account_ids = nil
 
-      Rails.logger.info "SimplefinItem::Importer - perform_account_discovery START (no date params - transactions may be empty)"
-      discovery_data = fetch_accounts_data(start_date: nil)
+      # Discovery only needs the account list, so ask for balances only. A full
+      # unbounded history pull here was the slowest request of every sync and
+      # the one that hit the Bridge's gateway timeout (503s, redirect loops).
+      Rails.logger.info "SimplefinItem::Importer - perform_account_discovery START (balances only)"
+      discovery_data = fetch_accounts_data(start_date: nil, balances_only: true)
       discovered_count = discovery_data&.dig(:accounts)&.size.to_i
       Rails.logger.info "SimpleFin discovery (no params) returned #{discovered_count} accounts"
 
       if discovered_count.zero?
-        discovery_data = fetch_accounts_data(start_date: nil, pending: true)
+        discovery_data = fetch_accounts_data(start_date: nil, pending: true, balances_only: true)
         discovered_count = discovery_data&.dig(:accounts)&.size.to_i
         Rails.logger.info "SimpleFin discovery (pending=1) returned #{discovered_count} accounts"
       end
@@ -654,7 +657,9 @@ class SimplefinItem::Importer
         stats["total_accounts"] = [ stats["total_accounts"].to_i, discovered_count ].max
         discovery_data[:accounts]&.each do |account_data|
           begin
-            import_account(account_data)
+            # Bridges may send empty transactions/holdings arrays in balances-only
+            # mode; an empty holdings array would replace the stored holdings.
+            import_account(account_data.except(:transactions, :holdings))
           rescue => e
             stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
             cat = classify_error(e)
@@ -732,7 +737,7 @@ class SimplefinItem::Importer
     #
     # Returns a Hash payload with keys like :accounts, or nil when an error is
     # handled internally via `handle_errors`.
-    def fetch_accounts_data(start_date:, end_date: nil, pending: nil)
+    def fetch_accounts_data(start_date:, end_date: nil, pending: nil, balances_only: false)
       # Determine whether to include pending based on explicit arg, env var, or Setting.
       # Priority: explicit arg > env var > Setting (allows runtime changes via UI)
       effective_pending = if !pending.nil?
@@ -751,7 +756,7 @@ class SimplefinItem::Importer
       else
         "unknown"
       end
-      Rails.logger.info "SimplefinItem::Importer - API Request: #{start_str} to #{end_str} (#{days_requested} days) pending=#{effective_pending ? 1 : 0}"
+      Rails.logger.info "SimplefinItem::Importer - API Request: #{start_str} to #{end_str} (#{days_requested} days) pending=#{effective_pending ? 1 : 0}#{balances_only ? " balances_only=1" : ""}"
 
       begin
         # Track API request count for quota awareness
@@ -761,7 +766,8 @@ class SimplefinItem::Importer
           simplefin_item.access_url,
           start_date: start_date,
           end_date: end_date,
-          pending: effective_pending
+          pending: effective_pending,
+          balances_only: balances_only
         )
         # Soft warning when approaching SimpleFin daily refresh guidance
         if stats["api_requests"].to_i >= 20

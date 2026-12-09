@@ -95,7 +95,7 @@ class Provider::Simplefin
     end
   end
 
-  def get_accounts(access_url, start_date: nil, end_date: nil, pending: nil)
+  def get_accounts(access_url, start_date: nil, end_date: nil, pending: nil, balances_only: false)
     # Build query parameters
     query_params = { "version" => "2" }
 
@@ -115,6 +115,10 @@ class Provider::Simplefin
     # param, so sending `pending=0` behaves like `pending=1` — the only
     # spec-compliant way to exclude pending is to omit the param entirely.
     query_params["pending"] = "1" if pending
+
+    # Accounts and balances without transactions or holdings. Much cheaper for
+    # the Bridge than a full history pull, so it is what discovery should use.
+    query_params["balances-only"] = "1" if balances_only
 
     accounts_url = "#{access_url}/accounts"
     accounts_url += "?#{URI.encode_www_form(query_params)}" unless query_params.empty?
