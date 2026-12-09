@@ -26,7 +26,8 @@ class SyncPropertyValuationsJobTest < ActiveSupport::TestCase
       line1: "123 Main Street",
       locality: "Los Angeles",
       region: "CA",
-      postal_code: "90001"
+      postal_code: "90001",
+      unit: "Apt 4B"
     ).returns(Provider::Response.new(success?: true, data: valuation_data, error: nil))
     Provider::Registry.stubs(:rentcast).returns(provider)
 
@@ -375,9 +376,9 @@ class SyncPropertyValuationsJobTest < ActiveSupport::TestCase
     SyncPropertyValuationsJob.new.perform
   end
 
-  test "does not send the unit to providers that do not accept one" do
+  test "sends the address unit to RentCast" do
     @property.address.update!(line2: "Apt 3A")
-    expect_rentcast_lookup(Not(has_key(:unit)))
+    expect_rentcast_lookup(has_entry(:unit, "Apt 3A"))
 
     SyncPropertyValuationsJob.new.perform
   end
