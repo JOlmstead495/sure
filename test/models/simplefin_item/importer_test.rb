@@ -564,7 +564,7 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     def recording_provider(account_id: nil)
       ranges = []
       provider = Object.new
-      provider.define_singleton_method(:get_accounts) do |_access_url, start_date: nil, end_date: nil, pending: nil|
+      provider.define_singleton_method(:get_accounts) do |_access_url, start_date: nil, end_date: nil, pending: nil, balances_only: false|
         ranges << [ start_date, end_date ] if start_date
         next { accounts: [] } unless account_id
 

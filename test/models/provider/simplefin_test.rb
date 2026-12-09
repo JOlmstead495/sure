@@ -171,6 +171,26 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
     @provider.get_accounts(@access_url)
   end
 
+  test "get_accounts sends balances-only=1 when balances_only is set" do
+    mock_response = OpenStruct.new(code: 200, body: '{"accounts": []}')
+
+    Provider::Simplefin.expects(:get)
+      .with { |url| URI.parse(url).query.split("&").include?("balances-only=1") }
+      .returns(mock_response)
+
+    @provider.get_accounts(@access_url, balances_only: true)
+  end
+
+  test "get_accounts omits balances-only by default" do
+    mock_response = OpenStruct.new(code: 200, body: '{"accounts": []}')
+
+    Provider::Simplefin.expects(:get)
+      .with { |url| !url.include?("balances-only") }
+      .returns(mock_response)
+
+    @provider.get_accounts(@access_url)
+  end
+
   test "claim_access_url retries on network errors" do
     setup_token = Base64.encode64("https://example.com/claim")
     mock_response = OpenStruct.new(code: 200, body: "https://example.com/access")
