@@ -40,6 +40,8 @@ en:
       avm_uprn_help: "The Unique Property Reference Number (up to 12 digits) identifies every UK address. Find it on GeoPlace's findmyaddress.co.uk or ask your local council. %{provider} uses it to value the property for free."
       avm_county_label: "County (optional)"
       avm_town_label: "Town or city"
+      avm_unit_label: "Unit (optional)"
+      avm_unit_placeholder: "Apt 3A"
       avm_postcode_label: "Postcode"
       avm_submit: "Look up property"
       avm_preview_title: "Confirm property details"

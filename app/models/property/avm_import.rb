@@ -30,6 +30,7 @@ class Property::AvmImport
       postal_code: address_attributes[:postal_code]
     }
     lookup_params[:external_id] = external_id if provider_class.requires_external_id?
+    lookup_params[:unit] = address_attributes[:line2] if provider_class.accepts_unit? && address_attributes[:line2].present?
 
     response = provider.fetch_property_valuation(**lookup_params)
     raise Error.new(response.error.message) unless response.success?

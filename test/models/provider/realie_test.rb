@@ -293,4 +293,43 @@ class Provider::RealieTest < ActiveSupport::TestCase
     assert_instance_of Provider::Realie::RateLimitError, response.error
     assert_not_requested :get, %r{app\.realie\.ai}
   end
+  test "accepts a unit number" do
+    assert Provider::Realie.accepts_unit?
+    assert_not Provider::Rentcast.accepts_unit?
+  end
+
+  {
+    "Apt 3A" => "3A",
+    "APT. 3A" => "3A",
+    "#3A" => "3A",
+    "Unit 3" => "3",
+    "Suite 200" => "200",
+    "3A" => "3A"
+  }.each do |unit, stripped|
+    test "sends unit #{unit.inspect} as unitNumberStripped #{stripped.inspect}" do
+      stub = stub_request(:get, "https://app.realie.ai/api/public/property/address/")
+        .with(query: { "address" => "123 Main Street", "state" => "CA", "unitNumberStripped" => stripped })
+        .to_return(status: 200, body: address_lookup_body)
+
+      response = @provider.fetch_property_valuation(
+        line1: "123 Main Street", locality: "Los Angeles", region: "CA", postal_code: "90001", unit: unit
+      )
+
+      assert response.success?
+      assert_requested stub
+    end
+  end
+
+  test "omits unitNumberStripped when the unit is blank" do
+    stub = stub_request(:get, "https://app.realie.ai/api/public/property/address/")
+      .with(query: { "address" => "123 Main Street", "state" => "CA" })
+      .to_return(status: 200, body: address_lookup_body)
+
+    response = @provider.fetch_property_valuation(
+      line1: "123 Main Street", locality: "Los Angeles", region: "CA", postal_code: "90001", unit: "  "
+    )
+
+    assert response.success?
+    assert_requested stub
+  end
 end

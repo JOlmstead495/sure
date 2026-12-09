@@ -26,6 +26,11 @@
                                       label: t("properties.form.address_line1"),
                                       placeholder: t("properties.form.address_line1_placeholder"),
                                       required: true %>
+          <% if provider&.accepts_unit? %>
+            <%= address_form.text_field :line2,
+                                        label: t("properties.new.avm_unit_label"),
+                                        placeholder: t("properties.new.avm_unit_placeholder") %>
+          <% end %>
           <div class="flex items-center gap-2">
             <%= address_form.text_field :locality,
                                       label: uk ? t("properties.new.avm_town_label") : t("properties.form.locality"),

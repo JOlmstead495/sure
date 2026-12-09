@@ -360,4 +360,25 @@ class SyncPropertyValuationsJobTest < ActiveSupport::TestCase
       SyncPropertyValuationsJob.new.perform
     end
   end
+  test "sends the address unit to providers that accept one" do
+    @property.update!(avm_provider: "realie")
+    @property.address.update!(line2: "Apt 3A")
+
+    provider = mock
+    provider.stubs(:requests_remaining?).returns(true)
+    provider.stubs(:valuation_currency).returns("USD")
+    provider.expects(:fetch_property_valuation)
+      .with(has_entry(:unit, "Apt 3A"))
+      .returns(Provider::Response.new(success?: true, data: valuation_data, error: nil))
+    Provider::Registry.stubs(:realie).returns(provider)
+
+    SyncPropertyValuationsJob.new.perform
+  end
+
+  test "does not send the unit to providers that do not accept one" do
+    @property.address.update!(line2: "Apt 3A")
+    expect_rentcast_lookup(Not(has_key(:unit)))
+
+    SyncPropertyValuationsJob.new.perform
+  end
 end

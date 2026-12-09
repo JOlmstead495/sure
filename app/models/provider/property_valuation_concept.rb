@@ -64,6 +64,13 @@ module Provider::PropertyValuationConcept
       false
     end
 
+    # Whether lookups take the unit (apartment or condo number, from the
+    # address's second line, passed as `unit:`). Without it a lookup of a
+    # condo building can return any unit in it.
+    def accepts_unit?
+      false
+    end
+
     def required_address_fields
       %i[line1 locality region postal_code]
     end
@@ -87,8 +94,9 @@ module Provider::PropertyValuationConcept
   end
 
   # `external_id:` is only passed to providers that `requires_external_id?`,
-  # and `square_footage:` only to providers that `accepts_square_footage?`.
-  def fetch_property_valuation(line1:, locality: nil, region: nil, postal_code: nil, external_id: nil, square_footage: nil)
+  # `square_footage:` only to providers that `accepts_square_footage?`, and
+  # `unit:` only to providers that `accepts_unit?`.
+  def fetch_property_valuation(line1:, locality: nil, region: nil, postal_code: nil, external_id: nil, square_footage: nil, unit: nil)
     raise NotImplementedError, "Subclasses must implement #fetch_property_valuation"
   end
 

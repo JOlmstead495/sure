@@ -586,6 +586,30 @@ class PropertiesControllerTest < ActionDispatch::IntegrationTest
     assert_match "1878", response.body
   end
 
+  test "AVM lookup sends the unit to providers that accept one" do
+    provider = mock
+    provider.expects(:fetch_property_valuation).with(
+      line1: "1647 W Addison St",
+      locality: "Chicago",
+      region: "IL",
+      postal_code: "60613",
+      unit: "Apt 3A"
+    ).returns(successful_avm_response)
+    Provider::Registry.stubs(:realie).returns(provider)
+
+    post properties_path, params: {
+      avm_provider: "realie",
+      account: {
+        name: "Condo",
+        accountable_type: "Property",
+        address: { line1: "1647 W Addison St", line2: "Apt 3A", locality: "Chicago", region: "IL", postal_code: "60613" }
+      }
+    }
+
+    assert_response :success
+    assert_match "Confirm property details", response.body
+  end
+
   test "AVM preview warns when no property record was found" do
     no_record = Provider::Response.new(
       success?: true,
