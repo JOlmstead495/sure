@@ -82,6 +82,7 @@ class SyncPropertyValuationsJob < ApplicationJob
         postal_code: address.postal_code
       }
       lookup_params[:external_id] = property.avm_external_id if provider_class.requires_external_id?
+      lookup_params[:unit] = address.line2 if provider_class.accepts_unit? && address.line2.present?
       # Only a user-set area overrides the provider's record; an area copied
       # from the provider at creation is left out so later corrections to the
       # provider's record still take effect.

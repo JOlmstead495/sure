@@ -224,13 +224,13 @@ class PropertiesController < ApplicationController
       @account = Current.family.accounts.build(name: params.dig(:account, :name), accountable: Property.new)
       # The confirm step doesn't resubmit the address fields, so build
       # defensively — an expired token re-renders an empty lookup form.
-      @avm_address = Address.new(params.dig(:account, :address)&.permit(:line1, :locality, :region, :postal_code)&.to_h || {})
+      @avm_address = Address.new(params.dig(:account, :address)&.permit(:line1, :line2, :locality, :region, :postal_code)&.to_h || {})
       @avm_external_id = avm_external_id_param
       render :new, status: :unprocessable_entity
     end
 
     def avm_address_params
-      params.require(:account).require(:address).permit(:line1, :locality, :region, :postal_code)
+      params.require(:account).require(:address).permit(:line1, :line2, :locality, :region, :postal_code)
     end
 
     # Provider-side property identifier (e.g. a UK UPRN), for providers that

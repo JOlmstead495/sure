@@ -37,13 +37,21 @@ class Provider::Realie < Provider
     "8008" => "plot"                # Rural/agricultural vacant land
   }.freeze
 
+  # Unit designators to drop from the second address line: Realie wants
+  # only the number ("APT 2B" is sent as "2B").
+  UNIT_PREFIX = /\A\s*(?:(?:apt|apartment|unit|ste|suite|no|number)\b\.?|#)\s*#?\s*/i
+
+  def self.accepts_unit?
+    true
+  end
+
   def initialize(api_key)
     @api_key = api_key # pipelock:ignore
   end
 
   # A single address lookup returns the full property record, including the
   # Realie model (AVM) value, so no separate valuation request is needed.
-  def fetch_property_valuation(line1:, locality: nil, region: nil, postal_code: nil)
+  def fetch_property_valuation(line1:, locality: nil, region: nil, postal_code: nil, unit: nil)
     with_provider_response do
       throttle_request
       record_monthly_request!
@@ -54,6 +62,8 @@ class Provider::Realie < Provider
       response = client.get("#{base_url}/api/public/property/address/") do |req|
         req.params["address"] = line1.to_s.strip
         req.params["state"] = region.to_s.strip.upcase
+        stripped_unit = unit.to_s.sub(UNIT_PREFIX, "").strip
+        req.params["unitNumberStripped"] = stripped_unit if stripped_unit.present?
       end
 
       parsed = JSON.parse(response.body)

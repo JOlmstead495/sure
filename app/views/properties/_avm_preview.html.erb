@@ -17,7 +17,7 @@
         </div>
         <div class="flex justify-between gap-2">
           <span class="text-secondary"><%= t("properties.form.address_line1") %></span>
-          <span class="text-primary font-medium text-right"><%= [ address.line1, address.locality, address.region, address.postal_code ].map(&:presence).compact.join(", ") %></span>
+          <span class="text-primary font-medium text-right"><%= [ address.line1, address.line2, address.locality, address.region, address.postal_code ].map(&:presence).compact.join(", ") %></span>
         </div>
         <%= render "shared/ruler", classes: "my-1" %>
         <div class="flex justify-between gap-2">
