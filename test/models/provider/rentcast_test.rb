@@ -116,4 +116,26 @@ class Provider::RentcastTest < ActiveSupport::TestCase
     assert_equal Provider::Rentcast::MAX_REQUESTS_PER_MONTH, ProviderRequestCount.count_for("rentcast")
     assert_not_requested :get, %r{api\.rentcast\.io}
   end
+  test "accepts a unit number" do
+    assert Provider::Rentcast.accepts_unit?
+  end
+
+  {
+    "3A" => "1647 W Addison St, Unit 3A, Chicago, IL, 60613",
+    "Apt 3A" => "1647 W Addison St, Apt 3A, Chicago, IL, 60613",
+    "#3A" => "1647 W Addison St, #3A, Chicago, IL, 60613"
+  }.each do |unit, address|
+    test "puts unit #{unit.inspect} after the street line" do
+      stub = stub_request(:get, "https://api.rentcast.io/v1/avm/value")
+        .with(query: { "address" => address, "lookupSubjectAttributes" => "true" })
+        .to_return(status: 200, body: avm_response_body)
+
+      response = @provider.fetch_property_valuation(
+        line1: "1647 W Addison St", locality: "Chicago", region: "IL", postal_code: "60613", unit: unit
+      )
+
+      assert response.success?
+      assert_requested stub
+    end
+  end
 end

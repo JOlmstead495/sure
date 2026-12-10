@@ -295,7 +295,7 @@ class Provider::RealieTest < ActiveSupport::TestCase
   end
   test "accepts a unit number" do
     assert Provider::Realie.accepts_unit?
-    assert_not Provider::Rentcast.accepts_unit?
+    assert_not Provider::Chimnie.accepts_unit?
   end
 
   {

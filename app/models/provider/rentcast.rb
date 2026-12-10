@@ -32,18 +32,25 @@ class Provider::Rentcast < Provider
     true
   end
 
+  # RentCast takes one address string; the unit goes after the street line
+  # ("1647 W Addison St, Unit 3A, Chicago, ..."). Without it a condo lookup
+  # values the building's parcel instead of the unit.
+  def self.accepts_unit?
+    true
+  end
+
   # Fetches the value estimate and the subject property's attributes in a
   # single request — `lookupSubjectAttributes` enriches the AVM response with
   # the property record, so a separate /v1/properties call isn't needed.
   # A given `square_footage` overrides the record's living area, which can be
   # wrong (e.g. when it counts a converted garage).
-  def fetch_property_valuation(line1:, locality: nil, region: nil, postal_code: nil, square_footage: nil)
+  def fetch_property_valuation(line1:, locality: nil, region: nil, postal_code: nil, square_footage: nil, unit: nil)
     with_provider_response do
       throttle_request
       record_monthly_request!
 
       response = client.get("#{base_url}/v1/avm/value") do |req|
-        req.params["address"] = [ line1, locality, region, postal_code ].map { |part| part.to_s.strip }.reject(&:empty?).join(", ")
+        req.params["address"] = [ line1, unit_line(unit), locality, region, postal_code ].map { |part| part.to_s.strip }.reject(&:empty?).join(", ")
         req.params["lookupSubjectAttributes"] = true
         req.params["squareFootage"] = square_footage if square_footage.present?
       end
@@ -67,6 +74,13 @@ class Provider::Rentcast < Provider
 
   private
     attr_reader :api_key
+
+    # A bare unit ("3A") gets a "Unit" designator so the geocoder doesn't
+    # read it as part of the city; "Apt 3A" and "#3A" are sent as given.
+    def unit_line(unit)
+      unit = unit.to_s.strip
+      unit.match?(/\A\d/) ? "Unit #{unit}" : unit
+    end
 
     def default_error_transformer(error)
       case error
