@@ -382,4 +382,69 @@ class SyncPropertyValuationsJobTest < ActiveSupport::TestCase
 
     SyncPropertyValuationsJob.new.perform
   end
+
+  def index_data(valuation:, index_month: Date.new(2026, 10, 31))
+    Provider::PropertyValuationConcept::PropertyValuation.new(
+      valuation: valuation, currency: "USD", property_type: nil, year_built: nil,
+      area_value: nil, area_unit: nil, index_month: index_month
+    )
+  end
+
+  def stub_zillow(expected_params, data)
+    provider = mock
+    provider.stubs(:requests_remaining?).returns(true)
+    provider.stubs(:valuation_currency).returns("USD")
+    expectation = provider.expects(:fetch_property_valuation)
+    expectation = expected_params.is_a?(Hash) ? expectation.with(**expected_params) : expectation.with(expected_params)
+    expectation.returns(Provider::Response.new(success?: true, data: data, error: nil))
+    Provider::Registry.stubs(:zillow_zhvi).returns(provider)
+  end
+
+  test "rolls an index-linked property forward from its current value and anchor month" do
+    @property.update!(avm_provider: "zillow_zhvi", avm_index_month: Date.new(2026, 8, 31))
+    stub_zillow(
+      {
+        line1: "123 Main Street", locality: "Los Angeles", region: "CA", postal_code: "90001",
+        current_value: 550_000, index_month: Date.new(2026, 8, 31), condo: true
+      },
+      index_data(valuation: 567_188)
+    )
+
+    SyncPropertyValuationsJob.new.perform
+
+    assert_equal 567_188, @account.reload.balance
+    assert_equal Date.new(2026, 10, 31), @property.reload.avm_index_month
+    assert_equal Date.current, @property.avm_last_synced_on
+    assert_equal "Zillow home value index valuation", @account.entries.valuations.find_by(date: Date.current).name
+  end
+
+  test "uses the all-homes index for a house without a unit" do
+    @property.update!(avm_provider: "zillow_zhvi")
+    @property.address.update!(line2: nil)
+    stub_zillow(has_entry(:condo, false), index_data(valuation: 550_000))
+
+    SyncPropertyValuationsJob.new.perform
+  end
+
+  test "uses the condo index for a condominium without a unit line" do
+    @property.update!(avm_provider: "zillow_zhvi", subtype: "condominium")
+    @property.address.update!(line2: nil)
+    stub_zillow(has_entry(:condo, true), index_data(valuation: 550_000))
+
+    SyncPropertyValuationsJob.new.perform
+  end
+
+  test "linking to the index anchors without writing a new valuation" do
+    @property.update!(avm_provider: nil)
+    @property.address.update!(country: "US")
+    stub_zillow(has_entries(current_value: 550_000, index_month: nil), index_data(valuation: 550_000))
+
+    assert_no_difference -> { @account.entries.valuations.count } do
+      assert @property.link_avm_provider!("zillow_zhvi")
+    end
+
+    assert_equal "zillow_zhvi", @property.reload.avm_provider
+    assert_equal Date.new(2026, 10, 31), @property.avm_index_month
+    assert_equal 550_000, @account.reload.balance
+  end
 end

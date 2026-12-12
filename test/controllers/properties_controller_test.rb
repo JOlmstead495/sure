@@ -545,6 +545,29 @@ class PropertiesControllerTest < ActionDispatch::IntegrationTest
     assert_match "Enter property manually", response.body
   end
 
+  test "new does not offer the Zillow index for creating a property" do
+    Provider::Registry.stubs(:rentcast).returns(nil)
+    Provider::Registry.stubs(:realie).returns(nil)
+    Provider::Registry.stubs(:terrascoutx).returns(nil)
+    Provider::Registry.stubs(:zillow_zhvi).returns(Provider::ZillowZhvi.new)
+
+    get new_property_path(step: "method_select")
+
+    assert_response :success
+    assert_no_match "Zillow", response.body
+    assert_match "Enter property manually", response.body
+  end
+
+  test "create rejects the Zillow index as a lookup provider" do
+    Provider::Registry.stubs(:zillow_zhvi).returns(Provider::ZillowZhvi.new)
+
+    assert_no_difference "Account.count" do
+      post properties_path, params: { avm_provider: "zillow_zhvi", avm_step: "lookup" }
+    end
+
+    assert_redirected_to new_property_path
+  end
+
   test "new renders AVM lookup form for a configured provider" do
     stub_avm_provider(successful_avm_response)
 
