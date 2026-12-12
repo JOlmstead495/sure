@@ -18,12 +18,13 @@ module Provider::PropertyValuationConcept
 
   # `external_id` is the provider's own identifier for the property (e.g. a
   # UK UPRN). The range and confidence are optional; not every provider
-  # returns them.
+  # returns them. `index_month` is set only by index-based providers: the
+  # index month the valuation was moved to.
   PropertyValuation = Data.define(
     :valuation, :currency, :property_type, :year_built, :area_value, :area_unit,
-    :external_id, :valuation_low, :valuation_high, :confidence
+    :external_id, :valuation_low, :valuation_high, :confidence, :index_month
   ) do
-    def initialize(external_id: nil, valuation_low: nil, valuation_high: nil, confidence: nil, **rest)
+    def initialize(external_id: nil, valuation_low: nil, valuation_high: nil, confidence: nil, index_month: nil, **rest)
       super
     end
   end
@@ -68,6 +69,14 @@ module Provider::PropertyValuationConcept
     # address's second line, passed as `unit:`). Without it a lookup of a
     # condo building can return any unit in it.
     def accepts_unit?
+      false
+    end
+
+    # Index-based providers (Zillow ZHVI) move a value the property already
+    # has instead of valuing it. They take `current_value:`, `index_month:`
+    # and `condo:` instead of the address details, and can't be used to
+    # create a property.
+    def index_based?
       false
     end
 

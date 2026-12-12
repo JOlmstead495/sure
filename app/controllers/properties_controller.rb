@@ -8,7 +8,7 @@ class PropertiesController < ApplicationController
 
   def new
     @account = Current.family.accounts.build(accountable: Property.new)
-    @avm_providers = configured_avm_providers
+    @avm_providers = creatable_avm_providers
   end
 
   def create
@@ -154,7 +154,7 @@ class PropertiesController < ApplicationController
 
   private
     def create_via_avm_provider
-      @avm_providers = configured_avm_providers
+      @avm_providers = creatable_avm_providers
       provider_key = params[:avm_provider].to_s
 
       unless @avm_providers.map(&:to_s).include?(provider_key)
@@ -284,6 +284,12 @@ class PropertiesController < ApplicationController
     def configured_avm_providers
       registry = Provider::Registry.for_concept(:property_valuations)
       registry.provider_keys.select { |key| registry.get_provider(key).present? }
+    end
+
+    # Index-based providers only move an existing value, so they can be
+    # linked to a property but can't create one.
+    def creatable_avm_providers
+      configured_avm_providers.reject { |key| avm_provider_class(key)&.index_based? }
     end
 
     def balance_params

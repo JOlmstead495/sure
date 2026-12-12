@@ -90,18 +90,34 @@ class SyncPropertyValuationsJob < ApplicationJob
         lookup_params[:square_footage] = property.area_in_sqft
       end
 
+      if provider_class.index_based?
+        lookup_params = {
+          **lookup_params,
+          current_value: account.balance,
+          index_month: property.avm_index_month,
+          condo: address.line2.present? || property.subtype.in?(%w[condominium apartment])
+        }
+      end
+
       response = provider.fetch_property_valuation(**lookup_params)
 
       if response.success?
+        # An index refresh with no newer index month (and the first one after
+        # linking, which only anchors) leaves the value as it is.
+        unchanged = provider_class.index_based? && response.data.valuation == account.balance
+        updated = false
         result = nil
         Property.transaction do
-          result = account.set_current_balance(response.data.valuation)
-          raise ActiveRecord::Rollback unless result.success?
-          property.name_avm_valuation!
-          property.update!(avm_last_synced_on: Date.current)
+          unless unchanged
+            result = account.set_current_balance(response.data.valuation)
+            raise ActiveRecord::Rollback unless result.success?
+            property.name_avm_valuation!
+          end
+          property.update!(avm_last_synced_on: Date.current, avm_index_month: response.data.index_month)
+          updated = true
         end
 
-        unless result&.success?
+        unless updated
           capture_failure(property, account, "Failed to update valuation balance: #{result&.error}")
         end
       else

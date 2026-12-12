@@ -196,6 +196,13 @@ class Provider::Registry
         Provider::Realie.new(api_key)
       end
 
+      # Free public CSV files, so no key. Opt in with ZILLOW_ZHVI_ENABLED=true.
+      def zillow_zhvi
+        return nil unless ENV["ZILLOW_ZHVI_ENABLED"].to_s == "true"
+
+        Provider::ZillowZhvi.new
+      end
+
       def chimnie
         api_key = ENV["CHIMNIE_API_KEY"].presence || Setting.chimnie_api_key # pipelock:ignore
 
@@ -253,7 +260,7 @@ class Provider::Registry
         # builds them by name when benchmarking against Jev.
         %i[jev]
       when :property_valuations
-        %i[rentcast realie chimnie terrascoutx]
+        %i[rentcast realie chimnie terrascoutx zillow_zhvi]
       else
         %i[plaid_us plaid_eu github openai anthropic]
       end
