@@ -1,0 +1,37 @@
+<%# locals: (freshness:) %>
+<%# One chip per connected institution, stalest first, so the cards below can
+    be read with the right amount of trust. Ages come from AccountFreshness. %>
+<% if freshness.any? %>
+  <% tones = { fresh: :success, aging: :warning, stale: :error } %>
+  <div class="flex flex-wrap items-center gap-2 mb-4" data-testid="freshness-strip" role="group" aria-label="<%= t(".aria_label") %>">
+    <span class="text-xs text-secondary"><%= t(".label") %></span>
+
+    <% freshness.institutions.each do |institution| %>
+      <% age = if institution.age_days.nil?
+        t(".age_unknown")
+      elsif institution.age_days.zero?
+        t(".age_today")
+      else
+        t(".age_days", count: institution.age_days)
+      end %>
+      <% details = institution.feeds.map do |feed|
+        feed.as_of ? t(".feed_title", account: feed.account_name, date: l(feed.as_of, format: :short)) : t(".feed_title_unknown", account: feed.account_name)
+      end %>
+      <%= link_to settings_providers_path,
+            class: "focus-ring rounded-full",
+            title: details.join("\n"),
+            data: { freshness_level: institution.level } do %>
+        <%= render DS::Pill.new(label: "#{institution.name} · #{age}", tone: tones.fetch(institution.level), marker: false, show_dot: true) %>
+      <% end %>
+    <% end %>
+
+    <% if (failure = freshness.sync_failure) %>
+      <%= link_to settings_providers_path,
+            class: "focus-ring rounded-full",
+            title: failure.error,
+            data: { testid: "freshness-sync-failure" } do %>
+        <%= render DS::Pill.new(label: t(".sync_failed", time: time_ago_in_words(failure.failed_at)), tone: :error, style: :outline, marker: false, icon: "alert-circle") %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>

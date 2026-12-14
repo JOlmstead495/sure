@@ -1,0 +1,13 @@
+---
+en:
+  pages:
+    dashboard:
+      freshness_strip:
+        label: Data as of
+        aria_label: How current each institution's data is
+        age_today: today
+        age_days: "%{count}d"
+        age_unknown: no date
+        feed_title: "%{account}: as of %{date}"
+        feed_title_unknown: "%{account}: no balance date reported"
+        sync_failed: Last sync failed %{time} ago
