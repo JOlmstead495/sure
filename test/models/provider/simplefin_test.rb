@@ -367,6 +367,73 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
     @provider.get_accounts(@access_url)
   end
 
+  # The Bridge holds a request while it refreshes the banks, then answers 307
+  # back to its own URL to say "not ready, ask again".
+  test "get_accounts asks again when the bridge redirects to itself" do
+    redirect = OpenStruct.new(code: 307, body: "", headers: { "location" => "#{@access_url}/accounts?version=2" })
+    ok = OpenStruct.new(code: 200, body: '{"accounts": []}')
+
+    Provider::Simplefin.expects(:get)
+      .with("#{@access_url}/accounts?version=2", has_entry(follow_redirects: false))
+      .times(3)
+      .returns(redirect).then.returns(redirect).then.returns(ok)
+    @provider.stubs(:sleep)
+
+    assert_equal({ accounts: [] }, @provider.get_accounts(@access_url))
+  end
+
+  test "get_accounts asks again on a relative or missing redirect target" do
+    relative = OpenStruct.new(code: 302, body: "", headers: { "location" => "/simplefin/access/accounts?version=2" })
+    bare = OpenStruct.new(code: 307, body: "")
+    ok = OpenStruct.new(code: 200, body: '{"accounts": []}')
+
+    Provider::Simplefin.expects(:get).times(3).returns(relative).then.returns(bare).then.returns(ok)
+    @provider.stubs(:sleep)
+
+    assert_equal({ accounts: [] }, @provider.get_accounts(@access_url))
+  end
+
+  test "get_accounts gives up when the bridge keeps redirecting" do
+    redirect = OpenStruct.new(code: 307, body: "", headers: { "location" => "#{@access_url}/accounts?version=2" })
+
+    Provider::Simplefin.expects(:get).times(Provider::Simplefin::MAX_BRIDGE_WAITS + 1).returns(redirect)
+    @provider.stubs(:sleep)
+
+    error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
+
+    assert_equal :bridge_not_ready, error.error_type
+    assert_match(/still redirecting/, error.message)
+  end
+
+  test "get_accounts never re-asks or follows a redirect to another host" do
+    redirect = OpenStruct.new(code: 307, body: "", headers: { "location" => "https://evil.example.net/steal?token=abc" })
+
+    Provider::Simplefin.expects(:get).once.returns(redirect)
+    @provider.stubs(:sleep)
+
+    error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
+
+    assert_equal :fetch_failed, error.error_type
+    assert_match(/evil\.example\.net/, error.message)
+    assert_no_match(/token/, error.message)
+  end
+
+  test "get_accounts logs where a bridge redirect points, without its query or credentials" do
+    redirect = OpenStruct.new(code: 307, body: "", headers: { "location" => "https://user:secret@example.com/simplefin/access/accounts?version=2" })
+    ok = OpenStruct.new(code: 200, body: '{"accounts": []}')
+    Provider::Simplefin.stubs(:get).returns(redirect).then.returns(ok)
+    @provider.stubs(:sleep)
+
+    logged = []
+    Rails.logger.stubs(:warn).with { |message| logged << message }
+
+    @provider.get_accounts("https://user:secret@example.com/simplefin/access")
+
+    line = logged.find { |message| message.include?("redirect") }
+    assert_includes line, "example.com/simplefin/access/accounts"
+    assert_no_match(/secret|version=2/, line)
+  end
+
   test "get_info rejects a base URL pointing at a disallowed address" do
     @provider.stubs(:resolve_addresses).with("169.254.169.254").returns([ "169.254.169.254" ])
     Provider::Simplefin.expects(:get).never

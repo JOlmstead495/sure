@@ -16,6 +16,13 @@ class Provider::Simplefin
   INITIAL_RETRY_DELAY = 2 # seconds
   MAX_RETRY_DELAY = 30 # seconds
 
+  # While the Bridge refreshes the banks it holds a request for about 45
+  # seconds, then answers with a redirect back to its own URL: "not ready, ask
+  # again". Ask again this many times (about six minutes) before giving up.
+  REDIRECT_CODES = [ 301, 302, 303, 307, 308 ].freeze
+  MAX_BRIDGE_WAITS = 8
+  BRIDGE_WAIT_PAUSE = 5 # seconds
+
   # Errors that are safe to retry (transient network issues)
   RETRYABLE_ERRORS = [
     SocketError,
@@ -130,7 +137,7 @@ class Provider::Simplefin
     # Response handling happens inside the retry block so transient 5xx
     # responses are re-attempted, not just network-layer failures.
     with_retries("GET /accounts") do |attempt|
-      response = self.class.get(accounts_url, **guarded_request_options(access_url, attempt: attempt))
+      response = get_once_bridge_is_ready(accounts_url, access_url, attempt: attempt)
 
       case response.code
       when 200
@@ -182,6 +189,51 @@ class Provider::Simplefin
     # fallback of an unpinned connection. No redirects: a redirect target
     # would bypass the check. A proxy would resolve a plain http host itself,
     # so plain http (self-hosted only) connects directly.
+    # Redirects are never followed (see guarded_request_options). A redirect
+    # that stays on the Bridge's own origin means its data isn't ready, so the
+    # original URL is requested again. One that points anywhere else fails.
+    def get_once_bridge_is_ready(accounts_url, access_url, attempt:)
+      waits = 0
+
+      loop do
+        response = self.class.get(accounts_url, **guarded_request_options(access_url, attempt: attempt))
+        return response unless REDIRECT_CODES.include?(response.code)
+
+        target = redirect_target(response, accounts_url)
+        if target && !same_origin?(target, accounts_url)
+          raise SimplefinError.new("Failed to fetch accounts: #{response.code} redirect to another host (#{target.host})", :fetch_failed)
+        end
+
+        waits += 1
+        Rails.logger.warn(
+          "SimpleFin API: GET /accounts got a #{response.code} redirect to #{describe_target(target)} " \
+          "(bridge not ready, try #{waits}/#{MAX_BRIDGE_WAITS})"
+        )
+        if waits > MAX_BRIDGE_WAITS
+          raise SimplefinError.new("SimpleFIN Bridge was still redirecting after #{MAX_BRIDGE_WAITS} tries; its data was not ready", :bridge_not_ready)
+        end
+
+        sleep(BRIDGE_WAIT_PAUSE)
+      end
+    end
+
+    def redirect_target(response, request_url)
+      location = response.headers&.[]("location").presence
+      location && URI.join(request_url, location)
+    rescue URI::InvalidURIError
+      nil
+    end
+
+    def same_origin?(target, request_url)
+      origin = URI.parse(request_url)
+      [ target.scheme, target.host, target.port ] == [ origin.scheme, origin.host, origin.port ]
+    end
+
+    # Host and path only: the query and userinfo can carry credentials.
+    def describe_target(target)
+      target ? "#{target.host}#{target.path}" : "an unstated location"
+    end
+
     def guarded_request_options(url, attempt: 0)
       addresses = ensure_allowed_url!(url)
       options = {
